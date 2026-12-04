@@ -5,7 +5,7 @@ import bridge, { type BridgeInfo } from "../lib/bridge";
 import defaultOptions from "../defaultOptions";
 import messaging from "../messaging";
 
-import castManager from "./castManager";
+import castManager, { CastInstanceDestroyedError } from "./castManager";
 import deviceManager from "./deviceManager";
 import { registerPagePlaybackProgressRuntimeRelay } from "./pageProgressRelay";
 
@@ -22,6 +22,11 @@ import {
     initYangshipinLive,
     launchYangshipinSender
 } from "./yangshipinLive";
+import {
+    YUYANTV_LIVE_PAGE_RE,
+    initYuyantvPageCapture,
+    startYuyantvCast
+} from "./yuyantvPageCapture";
 import { initWhitelist } from "./whitelist";
 import { initBilibiliPageCapture } from "./bilibiliPageCapture";
 import { initBleRemote } from "./bleRemote";
@@ -107,6 +112,11 @@ async function init() {
     // await so MV3 non-persistent event page wakeups never miss the waking
     // navigation or API request.
     initYangshipinLive();
+    try {
+        initYuyantvPageCapture();
+    } catch (err) {
+        logger.error("Failed to initialize YuyanTV page capture", err);
+    }
 
     /**
      * If options haven't been set yet, we can't properly initialize,
@@ -204,6 +214,12 @@ async function init() {
                 );
             } else if (YANGSHIPIN_LIVE_PAGE_RE.test(tab.url ?? "")) {
                 await launchYangshipinSender(tab.id);
+            } else if (YUYANTV_LIVE_PAGE_RE.test(tab.url ?? "")) {
+                await startYuyantvCast(tab.id, {
+                    triggerCast: id => castManager.triggerCast(id),
+                    isCastInstanceDestroyedError: err =>
+                        err instanceof CastInstanceDestroyedError
+                });
             } else {
                 await castManager.triggerCast(tab.id);
             }

@@ -13,9 +13,13 @@ import type { Messenger } from "../messaging";
 import { convertSrtToVtt } from "../lib/subtitles";
 import type { CctvDecryptDiagnostics } from "./cctvDecrypt";
 import type { YangshipinDecryptDiagnostics } from "./yangshipinDecrypt";
+import { stopYuyantvPassiveHlsServer } from "./yuyantvPassiveHlsServer";
 
 export let mediaServer: http.Server | undefined;
 export let mediaServerRequestId: string | undefined;
+export function setMediaServerRequestId(requestId: string | undefined): void {
+    mediaServerRequestId = requestId;
+}
 let mediaServerStopPromise: Promise<void> | undefined;
 let dashRemuxProcess: ChildProcess | undefined;
 let dashCaptureInputServer: http.Server | undefined;
@@ -77,6 +81,18 @@ export function observeLiveRelayClientRequests(
     return () => {
         liveRelayClientObservers.delete(observer);
     };
+}
+export function notifyLiveRelayClientRequest(
+    info: LiveRelayClientRequestInfo
+): void {
+    if (liveRelayClientObservers.size === 0) return;
+    for (const observer of liveRelayClientObservers) {
+        try {
+            observer(info);
+        } catch {
+            /* observational only */
+        }
+    }
 }
 
 /**
@@ -378,7 +394,7 @@ function remoteHostAllowed(value: string): boolean {
  * Resolves true when the file exists and is playable, false on any failure or
  * timeout, and never rejects.
  */
-function generateStartupPadSegment(
+export function generateStartupPadSegment(
     ffmpegPath: string,
     padPath: string,
     seconds: number,
@@ -6468,6 +6484,7 @@ export function stopMediaServer() {
     dashTempDir = undefined;
 
     mediaServerStopPromise = (async () => {
+        await stopYuyantvPassiveHlsServer();
         captureAbort?.();
         for (const process of auxiliaryProcesses) {
             if (process.exitCode === null) process.kill("SIGKILL");

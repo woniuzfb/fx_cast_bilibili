@@ -128,6 +128,20 @@ type ExtensionMessageDefinitions = {
     "main:refreshDeviceManager": void;
 
     "mirroringPopup:init": { device: ReceiverDevice };
+
+    /** YuyanTV live stream ended at network layer; triggers in-place recovery. */
+    "yuyantv:streamEnded": {
+        streamGen: number;
+        reason: string;
+    };
+    /** Ask the room page to trigger an in-place player refresh for byte-0 capture. */
+    "yuyantv:requestInPlaceRefresh": {
+        requestId: string;
+    };
+    /** Tell background capture to stop pushing for the active room tab. */
+    "yuyantv:endPageCapture": {
+        requestId?: string;
+    };
 };
 
 /**
@@ -459,6 +473,24 @@ type BridgeMessageDefinitions = {
          *  extension resolves the real Chrome UA from docs/ua.json so the CDN
          *  doesn't throttle/serve degraded edges to an unknown client. */
         userAgent?: string;
+    };
+    /**
+     * Starts an independent passive FLV-to-HLS server for YuyanTV live rooms.
+     * Bytes are pushed exclusively over localhost by the extension.
+     */
+    "bridge:startYuyantvPassiveHlsServer": {
+        port: number;
+        requestId: string;
+        title?: string;
+        receiverType?: string;
+    };
+    /**
+     * Sent from bridge when the localhost passive capture ingest endpoint is
+     * listening and ready to accept FLV bytes.
+     */
+    "mediaCast:yuyantvCaptureReady": {
+        requestId: string;
+        port: number;
     };
     /**
      * Sent to media sender from bridge when the media server is ready

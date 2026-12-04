@@ -111,6 +111,8 @@ const buildOpts = {
         path.join(srcPath, "cast/senders/bilibili.ts"),
         path.join(srcPath, "cast/senders/cctv.ts"),
         path.join(srcPath, "cast/senders/yangshipin.ts"),
+        path.join(srcPath, "cast/senders/yuyantv.ts"),
+        path.join(srcPath, "cast/senders/yuyantvWatcher.ts"),
         // Mirroring sender
         path.join(srcPath, "/cast/senders/mirroring.ts"),
         // UI

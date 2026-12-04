@@ -161,6 +161,13 @@ export interface MediaSenderOpts {
      * past corrupt content on repeated quick deaths.
      */
     autoRecoverOnIdle?: boolean;
+    /**
+     * Opt-in passive live capture mode (YuyanTV): uses an independent
+     * localhost-fed passive FLV-to-HLS bridge server, preserves bridge
+     * startTime without DVR forward-seek margin clamping, and mutes the local
+     * video element via prepareUpdatedMediaElement without pausing playback.
+     */
+    passiveLiveCapture?: boolean;
     debug?: (message: string, data?: unknown) => void;
 }
 
@@ -223,6 +230,7 @@ export default class MediaSender {
     private desiredPlayback: "playing" | "paused" = "playing";
     private gestureGatedControls = false;
     private autoRecoverOnIdle = false;
+    private passiveLiveCapture = false;
     private preserveSourcePlayback = false;
     /**
      * What the closure's most recent play/pause dispatch did, and when. Written
@@ -265,9 +273,18 @@ export default class MediaSender {
     private stopForUnload?: () => void;
     private stopped = false;
     private activeMediaServerRequestId?: string;
+    private lastStoppedMediaServerRequestId?: string;
 
     private nextMediaServerRequestId() {
         return crypto.randomUUID();
+    }
+
+    public getActiveMediaServerRequestId(): string | undefined {
+        return this.activeMediaServerRequestId;
+    }
+
+    public getLastStoppedMediaServerRequestId(): string | undefined {
+        return this.lastStoppedMediaServerRequestId;
     }
 
     private stopOwnedMediaServer(requestId = this.activeMediaServerRequestId) {
@@ -277,6 +294,7 @@ export default class MediaSender {
             data: { requestId }
         });
         if (this.activeMediaServerRequestId === requestId) {
+            this.lastStoppedMediaServerRequestId = requestId;
             this.activeMediaServerRequestId = undefined;
         }
     }
@@ -572,6 +590,7 @@ export default class MediaSender {
         this.syncMediaPosition = opts.syncMediaPosition ?? true;
         this.gestureGatedControls = opts.gestureGatedControls ?? false;
         this.autoRecoverOnIdle = opts.autoRecoverOnIdle ?? false;
+        this.passiveLiveCapture = opts.passiveLiveCapture ?? false;
         this.rokuMediaResolver = opts.rokuMediaResolver;
         this.onReceiverSelected = opts.onReceiverSelected;
         this.onStopped = opts.onStopped;
@@ -2268,7 +2287,52 @@ export default class MediaSender {
         this.dashPresentation = identityPresentation(`load:${loadId}`);
         this.dashPresentationContentId = undefined;
 
-        if (this.remoteProxy) {
+        if (this.passiveLiveCapture) {
+            this.prepareUpdatedMediaElement(this.mediaElement);
+            const port = await getOption("localMediaServerPort");
+            const requestId = this.nextMediaServerRequestId();
+            this.activeMediaServerRequestId = requestId;
+            this.lastStoppedMediaServerRequestId = undefined;
+            const receiverType = this.isRokuReceiver() ? "roku" : "chromecast";
+            const result = await this.startYuyantvPassiveHlsServer(
+                requestId,
+                port,
+                mediaTitle,
+                receiverType
+            );
+            if (this.stopped || loadId !== this.dashLoadId) {
+                this.stopOwnedMediaServer(requestId);
+                return;
+            }
+            mediaUrl = new URL(
+                result.mediaPath,
+                `http://${result.localAddress}:${port}/`
+            );
+            mediaUrl.searchParams.set("v", String(Date.now()));
+            if (
+                Number.isFinite(result.pageDuration) &&
+                Number(result.pageDuration) > 0
+            ) {
+                bridgePageDuration = Number(result.pageDuration);
+            }
+            if (
+                Number.isFinite(result.liveEdgeBaseSeconds) &&
+                Number(result.liveEdgeBaseSeconds) > 0 &&
+                Number.isFinite(result.builtAtMs) &&
+                Number(result.builtAtMs) > 0
+            ) {
+                dvrLiveEdgeBaseSeconds = Number(result.liveEdgeBaseSeconds);
+                dvrBuiltAtMs = Number(result.builtAtMs);
+                this.dvrLiveEdge = {
+                    baseSeconds: dvrLiveEdgeBaseSeconds,
+                    builtAtMs: dvrBuiltAtMs
+                };
+            }
+            if (Number.isFinite(result.startTime)) {
+                bridgeStartTime = Number(result.startTime);
+            }
+            this.debug?.("passive live capture bridge ready", mediaUrl.href);
+        } else if (this.remoteProxy) {
             const port = await getOption("localMediaServerPort");
             const cctvDebugEnabled = this.remoteProxy.hlsLive
                 ? await getOption("cctvDebugEnabled")
@@ -2301,6 +2365,7 @@ export default class MediaSender {
             }
             const requestId = this.nextMediaServerRequestId();
             this.activeMediaServerRequestId = requestId;
+            this.lastStoppedMediaServerRequestId = undefined;
             // Bind the request identity to this load so primeCaptureSource can
             // only ever arm the priming for THIS generation.
             if (this.dashSeekLoadIdentity?.loadId === loadId) {
@@ -2430,6 +2495,7 @@ export default class MediaSender {
             try {
                 const requestId = this.nextMediaServerRequestId();
                 this.activeMediaServerRequestId = requestId;
+                this.lastStoppedMediaServerRequestId = undefined;
                 const { localAddress, mediaPath, subtitlePaths } =
                     await this.startMediaServer(requestId, mediaTitle, port);
                 if (this.stopped || loadId !== this.dashLoadId) {
@@ -2454,7 +2520,9 @@ export default class MediaSender {
         );
         mediaInfo.metadata = new cast.media.GenericMediaMetadata();
         mediaInfo.metadata.title = mediaTitle;
-        if (this.remoteProxy?.hlsLive) {
+        if (this.passiveLiveCapture) {
+            mediaInfo.streamType = cast.media.StreamType.BUFFERED;
+        } else if (this.remoteProxy?.hlsLive) {
             // The bridge republishes CCTV as a frozen synthetic-DVR VOD playlist
             // (PLAYLIST-TYPE:VOD + ENDLIST). BUFFERED makes the receiver treat it
             // as a seekable VOD that buffers ahead from t=0 instead of chasing a
@@ -2464,6 +2532,13 @@ export default class MediaSender {
             mediaInfo.streamType = cast.media.StreamType.LIVE;
         }
         if (
+            this.passiveLiveCapture &&
+            bridgePageDuration !== undefined &&
+            Number.isFinite(bridgePageDuration) &&
+            bridgePageDuration > 0
+        ) {
+            mediaInfo.duration = bridgePageDuration;
+        } else if (
             this.isHlsDvr &&
             bridgePageDuration !== undefined &&
             Number.isFinite(bridgePageDuration) &&
@@ -2493,7 +2568,14 @@ export default class MediaSender {
             // page's finite video duration.
             mediaInfo.duration = bridgePageDuration;
         }
-        if (this.isDashRemux) {
+        if (this.passiveLiveCapture && bridgePageDuration !== undefined) {
+            mediaInfo.customData = {
+                hlsDvr: true,
+                pageDuration: bridgePageDuration,
+                dvrLiveEdgeBaseSeconds,
+                dvrBuiltAtMs
+            };
+        } else if (this.isDashRemux) {
             // The receiver may not report a duration for the live-style event
             // playlist; the popup falls back to this for its seek bar, and uses
             // the flag to route seeks back to the page sender.
@@ -2639,7 +2721,16 @@ export default class MediaSender {
         loadRequest.autoplay = this.desiredPlayback === "playing";
         loadRequest.activeTrackIds = activeTrackIds;
 
-        if (this.isHlsDvr) {
+        if (this.passiveLiveCapture) {
+            loadRequest.currentTime =
+                bridgeStartTime !== undefined &&
+                Number.isFinite(bridgeStartTime)
+                    ? Math.max(0, bridgeStartTime)
+                    : 0;
+            this.debug?.("applying passive live capture start position", {
+                currentTime: loadRequest.currentTime
+            });
+        } else if (this.isHlsDvr) {
             // CCTV synthetic DVR: the page live element's currentTime is on an
             // unrelated live clock and must NOT seed the VOD timeline. The bridge's
             // startTime is the head of the prebuffered window (0 on a first cast —
@@ -2775,7 +2866,9 @@ export default class MediaSender {
                         callbackPlayerState: media?.playerState
                     });
                 }
-                if (this.mediaElement instanceof HTMLMediaElement) {
+                if (this.passiveLiveCapture) {
+                    this.prepareUpdatedMediaElement(this.mediaElement);
+                } else if (this.mediaElement instanceof HTMLMediaElement) {
                     // Silence only the local tab. This assignment happens before
                     // controls are attached, so it can never mute the receiver.
                     this.mediaElement.muted = true;
@@ -4461,6 +4554,72 @@ export default class MediaSender {
                     userAgent,
                     rokuTranscodePreset,
                     chromecastDashStartupPadding
+                }
+            });
+        });
+    }
+
+    private async startYuyantvPassiveHlsServer(
+        requestId: string,
+        port: number,
+        title?: string,
+        receiverType?: string
+    ): Promise<{
+        mediaPath: string;
+        localAddress: string;
+        pageDuration?: number;
+        mode?: "proxy" | "dash-remux";
+        startTime?: number;
+        liveEdgeBaseSeconds?: number;
+        builtAtMs?: number;
+        stepSeconds?: number;
+    }> {
+        return new Promise((resolve, reject) => {
+            if (!this.port) return reject("Cast bridge unavailable");
+
+            const cleanup = () => {
+                window.clearTimeout(timeoutId);
+                this.port?.removeEventListener("message", onMessage);
+            };
+            const onMessage = (ev: MessageEvent<Message>) => {
+                const message = ev.data;
+                this.debug?.(`bridge: ${message.subject}`, message.data);
+                if (
+                    message.subject === "mediaCast:mediaServerStarted" &&
+                    message.data.requestId === requestId
+                ) {
+                    cleanup();
+                    resolve(message.data);
+                } else if (
+                    message.subject === "mediaCast:mediaServerError" &&
+                    message.data.requestId === requestId
+                ) {
+                    cleanup();
+                    reject(message.data.message);
+                } else if (
+                    message.subject === "mediaCast:mediaServerStopped" &&
+                    message.data.requestId === requestId
+                ) {
+                    cleanup();
+                    reject(
+                        new Error("Media server stopped before becoming ready")
+                    );
+                }
+            };
+            const timeoutId = window.setTimeout(() => {
+                cleanup();
+                reject("Timed out waiting for the Cast bridge media server");
+            }, BRIDGE_MEDIA_SERVER_READY_TIMEOUT_MS);
+
+            this.port.addEventListener("message", onMessage);
+            this.port.start();
+            this.port.postMessage({
+                subject: "bridge:startYuyantvPassiveHlsServer",
+                data: {
+                    port,
+                    requestId,
+                    title,
+                    receiverType
                 }
             });
         });

@@ -57,6 +57,13 @@ import {
     beginBilibiliPageCapture,
     endBilibiliPageCapture
 } from "./bilibiliPageCapture";
+import {
+    armYuyantvPageCapture,
+    beginYuyantvPageCapture,
+    endYuyantvPageCapture,
+    endYuyantvPageCaptureByRequestId,
+    isYuyantvLivePage
+} from "./yuyantvPageCapture";
 
 /**
  * Diagnostic logging for media-session traffic, gated on the debug options.
@@ -361,15 +368,29 @@ function destroyCastInstance(instance: CastInstance) {
     }
 
     // tabId 0 is a valid value and must not be skipped by a truthiness check.
-    if (instance.contentContext?.tabId !== undefined) {
-        updateActionState(ActionState.Default, instance.contentContext?.tabId);
+    const tabId = instance.contentContext?.tabId;
+    if (tabId !== undefined) {
+        updateActionState(ActionState.Default, tabId);
         // A CCTV live capture session is bound to its cast instance's lifetime.
-        if (isCctvPageCaptureActive(instance.contentContext.tabId)) {
-            endCctvPageCapture(instance.contentContext.tabId);
+        if (isCctvPageCaptureActive(tabId)) {
+            endCctvPageCapture(tabId);
         }
     }
 
     activeInstances.delete(instance);
+
+    if (tabId !== undefined) {
+        let hasSiblingInstance = false;
+        for (const active of activeInstances) {
+            if (active.contentContext?.tabId === tabId) {
+                hasSiblingInstance = true;
+                break;
+            }
+        }
+        if (!hasSiblingInstance) {
+            endYuyantvPageCapture(tabId);
+        }
+    }
 }
 
 /**
@@ -441,6 +462,9 @@ let baseConfigLoad: Promise<BaseConfig | undefined> | undefined;
  * so never start a baseconfig request from those page flows. */
 function skipsChromecastBaseConfig(pageUrl?: string): boolean {
     if (!pageUrl) return false;
+    if (isYuyantvLivePage(pageUrl)) {
+        return true;
+    }
     try {
         const url = new URL(pageUrl);
         const host = url.hostname.toLowerCase();
@@ -1008,12 +1032,18 @@ async function handleBridgeMessage(instance: CastInstance, message: Message) {
             break;
         }
 
+        case "mediaCast:yuyantvCaptureReady": {
+            armYuyantvPageCapture(message.data.requestId, message.data.port);
+            break;
+        }
+
         case "mediaCast:mediaServerStopped":
         case "mediaCast:mediaServerError": {
             const tabId = instance.contentContext?.tabId;
             if (tabId !== undefined) {
                 endBilibiliPageCapture(tabId, message.data.requestId);
             }
+            endYuyantvPageCaptureByRequestId(message.data.requestId);
             if (tabId !== undefined && isCctvPageCaptureActive(tabId)) {
                 pauseCctvPageCaptureIngest(tabId, message.data.requestId);
             }
@@ -1211,6 +1241,22 @@ async function handleContentMessage(instance: CastInstance, message: Message) {
     }
 
     switch (message.subject) {
+        case "bridge:startYuyantvPassiveHlsServer": {
+            if (instance.session) {
+                liveRelayDeviceByRequestId.set(
+                    message.data.requestId,
+                    instance.session.deviceId
+                );
+            }
+            if (instance.contentContext?.tabId !== undefined) {
+                beginYuyantvPageCapture(
+                    instance.contentContext.tabId,
+                    message.data.requestId
+                );
+            }
+            break;
+        }
+
         case "bridge:startRemoteMediaServer": {
             if (
                 message.data.rokuDashPrebuffer &&

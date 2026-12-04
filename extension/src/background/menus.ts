@@ -9,6 +9,7 @@ import {
     YANGSHIPIN_LIVE_PAGE_RE,
     launchYangshipinSender
 } from "./yangshipinLive";
+import { YUYANTV_LIVE_PAGE_RE, startYuyantvCast } from "./yuyantvPageCapture";
 import { injectSenderFile } from "./injectSender";
 import { flattenInjectionResults } from "./injectLog";
 
@@ -208,6 +209,12 @@ async function onMenuClicked(
                     await launchCctvSender(tab.id);
                 } else if (YANGSHIPIN_LIVE_PAGE_RE.test(tab.url ?? "")) {
                     await launchYangshipinSender(tab.id);
+                } else if (YUYANTV_LIVE_PAGE_RE.test(tab.url ?? "")) {
+                    await startYuyantvCast(tab.id, {
+                        triggerCast: id => castManager.triggerCast(id),
+                        isCastInstanceDestroyedError: err =>
+                            err instanceof CastInstanceDestroyedError
+                    });
                 } else {
                     castManager.triggerCast(tab.id, info.frameId);
                 }

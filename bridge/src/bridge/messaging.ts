@@ -387,6 +387,16 @@ type MessageDefinitions = {
         cctvDebugEnabled?: boolean;
         userAgent?: string;
     };
+    "bridge:startYuyantvPassiveHlsServer": {
+        port: number;
+        requestId: string;
+        title?: string;
+        receiverType?: string;
+    };
+    "mediaCast:yuyantvCaptureReady": {
+        requestId: string;
+        port: number;
+    };
     /** Live HLS relay diagnostics, surfaced in the extension background
      *  console via handleBridgeMessage. */
     "mediaCast:relayDebug": {

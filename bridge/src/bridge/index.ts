@@ -11,10 +11,15 @@ import { RokuSessionMediaSync } from "./components/roku/sessionMediaSync";
 
 import {
     mediaServerRequestId,
+    setMediaServerRequestId,
     startMediaServer,
     startRemoteMediaServer,
     stopMediaServer
 } from "./components/mediaServer";
+import {
+    getActiveYuyantvPassiveRequestId,
+    startYuyantvPassiveHlsServer
+} from "./components/yuyantvPassiveHlsServer";
 
 import { applicationVersion } from "../../config.json";
 
@@ -469,10 +474,36 @@ export function run(messaging: Messenger) {
                 );
                 break;
             }
+            case "bridge:startYuyantvPassiveHlsServer": {
+                const { requestId, port, title, receiverType } = message.data;
+                void queueMediaServerCommand(async () => {
+                    await stopMediaServer();
+                    const started = await startYuyantvPassiveHlsServer(
+                        messaging,
+                        {
+                            requestId,
+                            port,
+                            title,
+                            receiverType
+                        }
+                    );
+                    if (
+                        started &&
+                        getActiveYuyantvPassiveRequestId() === requestId
+                    ) {
+                        setMediaServerRequestId(requestId);
+                    }
+                });
+                break;
+            }
             case "bridge:stopMediaServer": {
                 const { requestId, force } = message.data;
                 void queueMediaServerCommand(async () => {
-                    if (!force && mediaServerRequestId !== requestId) {
+                    if (
+                        !force &&
+                        mediaServerRequestId !== requestId &&
+                        getActiveYuyantvPassiveRequestId() !== requestId
+                    ) {
                         console.error(
                             "[fx_cast_bilibili] ignored stale media server stop",
                             { requestId, owner: mediaServerRequestId }
