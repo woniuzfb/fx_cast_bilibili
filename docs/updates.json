@@ -91,6 +91,11 @@
                     "version": "0.3.3",
                     "update_link": "https://github.com/woniuzfb/fx_cast_bilibili/releases/download/v0.3.3/fx_cast_bilibili-0.3.3.xpi",
                     "update_hash": "sha256:3f1d65c3fd3f87758e0bc5129524d59f934434ba47eb40c4f660c556210c0387"
+                },
+                {
+                    "version": "0.3.4",
+                    "update_link": "https://github.com/woniuzfb/fx_cast_bilibili/releases/download/v0.3.4/fx_cast_bilibili-0.3.4.xpi",
+                    "update_hash": "sha256:1fd401c7e4c133a56933441437370ce7a7b0c36bff88f1ae7c70adfa09fe4017"
                 }
             ]
         }
@@ -695,6 +700,47 @@
                         "arm64": {
                             "update_link": "https://github.com/woniuzfb/fx_cast_bilibili/releases/download/v0.3.3/fx_cast_bilibili_bridge-0.3.3-arm64.rpm",
                             "update_hash": "sha256:a00856d10e276548116fd1f818f0edaa8ae473ea4163e45020c27a340e9da196"
+                        }
+                    }
+                }
+            },
+            {
+                "version": "v0.3.4",
+                "platforms": {
+                    "mac": {
+                        "arm64": {
+                            "update_link": "https://github.com/woniuzfb/fx_cast_bilibili/releases/download/v0.3.4/fx_cast_bilibili_bridge-0.3.4-arm64.pkg",
+                            "update_hash": "sha256:3959e8c92b899e72929046d3abeabc5b1ac33682e60d36fc1facffe6ea5a2309"
+                        },
+                        "x64": {
+                            "update_link": "https://github.com/woniuzfb/fx_cast_bilibili/releases/download/v0.3.4/fx_cast_bilibili_bridge-0.3.4-x64.pkg",
+                            "update_hash": "sha256:b2df6cb61dc202ce429905e068241d69415e97f63fd3f5e5db5ea45a29107fcf"
+                        }
+                    },
+                    "win": {
+                        "x64": {
+                            "update_link": "https://github.com/woniuzfb/fx_cast_bilibili/releases/download/v0.3.4/fx_cast_bilibili_bridge-0.3.4-x64.exe",
+                            "update_hash": "sha256:9b893814e92cbd93fa3b119385e8c6179f290454cec8eedc591e223dbdf3e242"
+                        }
+                    },
+                    "linux-deb": {
+                        "x64": {
+                            "update_link": "https://github.com/woniuzfb/fx_cast_bilibili/releases/download/v0.3.4/fx_cast_bilibili_bridge-0.3.4-x64.deb",
+                            "update_hash": "sha256:060e8025e0aa199480ad65acae2e6b7278a8b1232b12dadb0a5b283f40fa0ab2"
+                        },
+                        "arm64": {
+                            "update_link": "https://github.com/woniuzfb/fx_cast_bilibili/releases/download/v0.3.4/fx_cast_bilibili_bridge-0.3.4-arm64.deb",
+                            "update_hash": "sha256:28a33e09e3bf0d108826d6e98878835d8f7fa1296769460fcce3063f68317f4f"
+                        }
+                    },
+                    "linux-rpm": {
+                        "x64": {
+                            "update_link": "https://github.com/woniuzfb/fx_cast_bilibili/releases/download/v0.3.4/fx_cast_bilibili_bridge-0.3.4-x64.rpm",
+                            "update_hash": "sha256:f48177daf42cbde12b6134676581bec3de7d56779afd9c23ee0cd4ba3d0f54d2"
+                        },
+                        "arm64": {
+                            "update_link": "https://github.com/woniuzfb/fx_cast_bilibili/releases/download/v0.3.4/fx_cast_bilibili_bridge-0.3.4-arm64.rpm",
+                            "update_hash": "sha256:123e518807e7fbc357c8d5cac695f7208d7afb1606b4bb52cd27d42b20180b9f"
                         }
                     }
                 }
